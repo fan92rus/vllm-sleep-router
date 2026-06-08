@@ -1,0 +1,71 @@
+# models.d/gemma-4-31b.yml
+services:
+  vllm-gemma:
+    image: vllm/vllm-openai:latest
+    container_name: vllm-gemma
+    restart: 'no'
+    labels:
+      vllm-router.mode: hot
+      vllm-router.idle-timeout: "600"
+      vllm-router.display-name: "Gemma-4-31B-it (AWQ 4-bit)"
+    ports:
+    - 8002:8000
+    shm_size: 16gb
+    ipc: host
+    environment:
+      VLLM_SERVER_DEV_MODE: '1'
+      VLLM_WORKER_MULTIPROC_METHOD: spawn
+      NCCL_CUMEM_ENABLE: '0'
+      NCCL_P2P_DISABLE: '1'
+      VLLM_NO_USAGE_STATS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True,max_split_size_mb:512
+    deploy:
+      resources:
+        reservations:
+          devices:
+          - driver: nvidia
+            count: all
+            capabilities:
+            - gpu
+    command:
+    - --model
+    - /model
+    - --served-model-name
+    - gemma-4-31b
+    - --quantization
+    - awq
+    - --dtype
+    - float16
+    - --tensor-parallel-size
+    - '2'
+    - --disable-custom-all-reduce
+    - --max-model-len
+    - '8192'
+    - --gpu-memory-utilization
+    - '0.85'
+    - --max-num-seqs
+    - '4'
+    - --max-num-batched-tokens
+    - '8192'
+    - --trust-remote-code
+    - --enable-sleep-mode
+    - --enable-auto-tool-choice
+    - --tool-call-parser
+    - gemma4
+    - --chat-template
+    - /chat_template.jinja
+    - --host
+    - 0.0.0.0
+    - --port
+    - '8000'
+    volumes:
+    - /mnt/models/huggingface/gemma-4-31b-awq:/model:ro
+    - /home/dkrenev/vllm-router/cache/gemma/torch_compile:/root/.cache/vllm/torch_compile_cache
+    - /home/dkrenev/vllm-router/cache/gemma/triton:/root/.triton/cache
+    - /home/dkrenev/vllm-router/gemma4_chat_template.jinja:/chat_template.jinja:ro
+    networks:
+    - vllm-net
+networks:
+  vllm-net:
+    external: true
